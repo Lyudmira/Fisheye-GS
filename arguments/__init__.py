@@ -57,6 +57,7 @@ class ModelParams(ParamGroup):
         self.dataset = "AUTO" #AUTO/COLMAP/BLENDER/SCANNETPP
         self._ds = 10
         self.data_device = "cuda"
+        self.keep_cam_data_on_cpu = False
         self.eval = False
         super().__init__(parser, "Loading Parameters", sentinel)
 

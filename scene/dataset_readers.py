@@ -80,6 +80,9 @@ def getNerfppNorm(cam_info):
 
 def readColmapCameras(cam_extrinsics, cam_intrinsics, images_folder, override_intr=None):
     cam_infos = []
+    # cache for numeric-id based lookup (handles varying zero padding)
+    if not hasattr(readColmapCameras, "_image_cache"):
+        readColmapCameras._image_cache = {}
     for idx, key in enumerate(cam_extrinsics):
         sys.stdout.write('\r')
         # the exact output you're looking for:
@@ -116,10 +119,38 @@ def readColmapCameras(cam_extrinsics, cam_intrinsics, images_folder, override_in
         else:
             assert False, "Colmap camera model not handled: only undistorted datasets (PINHOLE, SIMPLE_PINHOLE, OPENCV_FISHEYE cameras) supported!"
 
-        image_path = os.path.join(images_folder, os.path.basename(extr.name))
+        # Prefer using the relative path from COLMAP (may include subfolders)
+        image_rel = extr.name
+        image_basename = os.path.basename(image_rel)
+        image_path = os.path.join(images_folder, image_rel)
         image_name = os.path.basename(image_path).split(".")[0]
         if not os.path.exists(image_path):
-            image_path = image_path.replace(".png", ".JPG") # fix for loading zhita_5k dataset
+            # fallback to basename if relative path not found
+            image_path = os.path.join(images_folder, image_basename)
+        if not os.path.exists(image_path):
+            # fix for loading zhita_5k dataset
+            image_path = image_path.replace(".png", ".JPG")
+        if not os.path.exists(image_path):
+            # fallback: some datasets keep images in subfolders (e.g., per-camera)
+            candidates = list(Path(images_folder).rglob(image_basename))
+            if not candidates and image_basename.lower().endswith(".jpeg"):
+                candidates = list(Path(images_folder).rglob(image_basename[:-5] + ".jpg"))
+            if candidates:
+                image_path = str(candidates[0])
+        if not os.path.exists(image_path):
+            # fallback: match by numeric id ignoring zero padding
+            stem = Path(image_basename).stem
+            if stem.isdigit():
+                img_cache = readColmapCameras._image_cache.get(images_folder)
+                if img_cache is None:
+                    img_cache = {}
+                    for p in Path(images_folder).rglob("*"):
+                        if p.is_file():
+                            s = p.stem
+                            if s.isdigit():
+                                img_cache[int(s)] = str(p)
+                    readColmapCameras._image_cache[images_folder] = img_cache
+                image_path = img_cache.get(int(stem), image_path)
         image = Image.open(image_path)
         cam_info = CameraInfo(uid=uid, R=R, T=T, FovY=FovY, FovX=FovX, image=image,
                               image_path=image_path, image_name=image_name, width=width, height=height)
