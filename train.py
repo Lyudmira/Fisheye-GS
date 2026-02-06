@@ -26,6 +26,14 @@ from scene import GaussianModel, Scene
 from utils.general_utils import safe_state
 from utils.image_utils import psnr
 from utils.loss_utils import l1_loss, ssim
+from utils.geometry_utils import depth_to_normal
+from utils.depth_supervision import (
+    depth_l1_loss,
+    depth_ssim_loss,
+    depth_consistency_loss,
+    normal_cosine_loss,
+    normal_smooth_loss,
+)
 
 try:
     from torch.utils.tensorboard import SummaryWriter
@@ -95,6 +103,7 @@ def training(args, dataset, opt, pipe, testing_iterations, saving_iterations, ch
 
         Ll1 = 0
         Lssim = 0
+        extra_loss = 0.0
 
         for _ in range(args.bs):
             # Pick a random Camera
@@ -113,8 +122,58 @@ def training(args, dataset, opt, pipe, testing_iterations, saving_iterations, ch
             Ll1 += l1_loss(image, gt_image)
             Lssim += 1.0 - ssim(image, gt_image)
 
+            # Depth supervision (disparity)
+            if (
+                args.use_depth_supervision
+                and getattr(viewpoint_cam, "depth_map", None) is not None
+                and render_pkg.get("depth") is not None
+            ):
+                target_disparity = viewpoint_cam.depth_map.cuda()
+                render_depth = render_pkg["depth"]
+                if render_depth.ndim == 3:
+                    render_depth = render_depth[0]
+                if target_disparity.ndim == 3:
+                    target_disparity = target_disparity[0]
+                if args.depth_l1_weight > 0:
+                    extra_loss = extra_loss + args.depth_l1_weight * depth_l1_loss(
+                        render_depth, target_disparity, None
+                    )
+                if args.depth_ssim_weight > 0:
+                    extra_loss = extra_loss + args.depth_ssim_weight * depth_ssim_loss(
+                        render_depth, target_disparity, None, ssim
+                    )
+                median_depth = render_pkg.get("median_depth", None)
+                if args.depth_consistency_weight > 0 and median_depth is not None:
+                    if median_depth.ndim == 3:
+                        median_depth = median_depth[0]
+                    extra_loss = extra_loss + args.depth_consistency_weight * depth_consistency_loss(
+                        render_depth, median_depth, None
+                    )
+
+            # Normal supervision (GT normals)
+            if (
+                args.use_normal_supervision
+                and getattr(viewpoint_cam, "normal_map", None) is not None
+                and render_pkg.get("depth") is not None
+            ):
+                normal_gt = viewpoint_cam.normal_map.cuda()
+                render_depth = render_pkg["depth"]
+                if render_depth.ndim == 3:
+                    render_depth = render_depth[0]
+                depth_normals = depth_to_normal(viewpoint_cam, render_depth)
+                normal_loss = normal_cosine_loss(normal_gt, depth_normals, None)
+                if render_pkg.get("normal") is not None:
+                    normal_loss = normal_loss + normal_cosine_loss(
+                        normal_gt, render_pkg["normal"], None
+                    )
+                extra_loss = extra_loss + args.normal_super_weight * normal_loss
+                if args.normal_smooth_weight > 0:
+                    extra_loss = extra_loss + args.normal_smooth_weight * normal_smooth_loss(
+                        depth_normals
+                    )
+
         # loss = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * (1.0 - ssim(image, gt_image))
-        loss = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * Lssim
+        loss = (1.0 - opt.lambda_dssim) * Ll1 + opt.lambda_dssim * Lssim + extra_loss
         loss.backward()
 
         ps = psnr(image, gt_image).mean()
@@ -243,6 +302,13 @@ if __name__ == "__main__":
     parser.add_argument("--checkpoint_iterations", nargs="+", type=int, default=[])
     parser.add_argument("--start_checkpoint", type=str, default = None)
     parser.add_argument("--train_random_background", action="store_true", default=False)
+    parser.add_argument("--use_depth_supervision", action="store_true")
+    parser.add_argument("--use_normal_supervision", action="store_true")
+    parser.add_argument("--depth_l1_weight", type=float, default=0.01)
+    parser.add_argument("--depth_ssim_weight", type=float, default=0.01)
+    parser.add_argument("--depth_consistency_weight", type=float, default=0.001)
+    parser.add_argument("--normal_super_weight", type=float, default=0.01)
+    parser.add_argument("--normal_smooth_weight", type=float, default=0.0)
     args = parser.parse_args(sys.argv[1:])
     args.save_iterations.append(args.iterations)
     

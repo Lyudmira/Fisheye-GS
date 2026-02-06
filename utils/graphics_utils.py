@@ -63,8 +63,29 @@ def getProjectionMatrix(znear, zfar, fovX, fovY):
 
     P[0, 0] = 2.0 * znear / (right - left)
     P[1, 1] = 2.0 * znear / (top - bottom)
-    P[0, 2] = (right + left) / (right - left)
-    P[1, 2] = (top + bottom) / (top - bottom)
+    # For z_sign = +1 (w = z), shear terms must be negated to map left/bottom to -1.
+    P[0, 2] = -(right + left) / (right - left)
+    P[1, 2] = -(top + bottom) / (top - bottom)
+    P[3, 2] = z_sign
+    P[2, 2] = z_sign * zfar / (zfar - znear)
+    P[2, 3] = -(zfar * znear) / (zfar - znear)
+    return P
+
+def getProjectionMatrixFromK(znear, zfar, fx, fy, cx, cy, width, height):
+    left = -cx * znear / fx
+    right = (width - cx) * znear / fx
+    bottom = -cy * znear / fy
+    top = (height - cy) * znear / fy
+
+    P = torch.zeros(4, 4)
+
+    z_sign = 1.0
+
+    P[0, 0] = 2.0 * znear / (right - left)
+    P[1, 1] = 2.0 * znear / (top - bottom)
+    # NOTE: keep the negative shear terms (dataset-specific convention).
+    P[0, 2] = -(right + left) / (right - left)
+    P[1, 2] = -(top + bottom) / (top - bottom)
     P[3, 2] = z_sign
     P[2, 2] = z_sign * zfar / (zfar - znear)
     P[2, 3] = -(zfar * znear) / (zfar - znear)

@@ -19,3 +19,6 @@ codegen
 ./submodules/fisheye_gs_rasterizer_old/
 ./submodules/panorama_gs_rasterizer
 ./submodules/panorama_overlap
+fish/
+input/
+submodules/fisheye_gs_rasterizer/diff_gaussian_rasterization/_C*.so

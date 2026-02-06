@@ -50,11 +50,15 @@ class ModelParams(ParamGroup):
         self._source_path = ""
         self._model_path = ""
         self.images = "images"
+        self.depths = ""
+        self.normals = ""
+        self.meta_json = ""
+        self.meta_ply = ""
         self.colmaps = "sparse/0"
         self._resolution = -1
         self._white_background = False
         self._camera_model = "FISHEYE" #FISHEYE/PINHOLE
-        self.dataset = "AUTO" #AUTO/COLMAP/BLENDER/SCANNETPP
+        self.dataset = "AUTO" #AUTO/COLMAP/BLENDER/SCANNETPP/META
         self._ds = 10
         self.data_device = "cuda"
         self.keep_cam_data_on_cpu = False

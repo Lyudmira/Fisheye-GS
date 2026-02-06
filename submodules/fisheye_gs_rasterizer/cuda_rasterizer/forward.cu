@@ -188,8 +188,9 @@ __global__ void preprocessCUDA(int P, int D, int M,
 	const float* projmatrix, //world2ndc, not cam2ndc
 	const glm::vec3* cam_pos,
 	const int W, int H,
-	const float tan_fovx, float tan_fovy,
+	const float cx, const float cy,
 	const float focal_x, float focal_y,
+	const float tan_fovx, float tan_fovy,
 	int* radii,
 	float2* points_xy_image,
 	float* depths,
@@ -227,6 +228,10 @@ __global__ void preprocessCUDA(int P, int D, int M,
 			return; 
 		p_proj.x = 2 * p_view.x * focal_x * theta / (xy_len * W);
 		p_proj.y = 2 * p_view.y * focal_y * theta / (xy_len * H);
+		const float shift_x = (2.0f * cx - (float)W) / (float)W;
+		const float shift_y = (2.0f * cy - (float)H) / (float)H;
+		p_proj.x += shift_x;
+		p_proj.y += shift_y;
 		p_proj.z = 0;
 	}
 	else
@@ -451,6 +456,7 @@ void FORWARD::preprocess(int P, int D, int M,
 	const float* projmatrix,
 	const glm::vec3* cam_pos,
 	const int W, int H,
+	const float cx, const float cy,
 	const float focal_x, float focal_y,
 	const float tan_fovx, float tan_fovy,
 	int* radii,
@@ -479,8 +485,9 @@ void FORWARD::preprocess(int P, int D, int M,
 		projmatrix,
 		cam_pos,
 		W, H,
-		tan_fovx, tan_fovy,
+		cx, cy,
 		focal_x, focal_y,
+		tan_fovx, tan_fovy,
 		radii,
 		means2D,
 		depths,

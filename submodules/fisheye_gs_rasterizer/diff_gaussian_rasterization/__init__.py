@@ -72,6 +72,8 @@ class _RasterizeGaussians(torch.autograd.Function):
             raster_settings.tanfovy,
             raster_settings.image_height,
             raster_settings.image_width,
+            raster_settings.cx,
+            raster_settings.cy,
             sh,
             raster_settings.sh_degree,
             raster_settings.campos,
@@ -166,6 +168,8 @@ class _RasterizeGaussians(torch.autograd.Function):
 class GaussianRasterizationSettings(NamedTuple):
     image_height: int
     image_width: int 
+    cx: float
+    cy: float
     tanfovx : float
     tanfovy : float
     bg : torch.Tensor
@@ -228,4 +232,3 @@ class GaussianRasterizer(nn.Module):
             cov3D_precomp,
             raster_settings, 
         )
-

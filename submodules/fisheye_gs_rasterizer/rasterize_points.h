@@ -31,6 +31,8 @@ RasterizeGaussiansCUDA(
 	const float tan_fovy,
     const int image_height,
     const int image_width,
+	const float cx,
+	const float cy,
 	const torch::Tensor& sh,
 	const int degree,
 	const torch::Tensor& campos,

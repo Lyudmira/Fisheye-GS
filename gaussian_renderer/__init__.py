@@ -9,11 +9,26 @@
 # For inquiries contact  george.drettakis@inria.fr
 #
 
+import os
+import sys
 import torch
 import math
+
+# Force local rasterizer package to take precedence over any site-packages install.
+_REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_LOCAL_RASTERIZER_ROOT = os.path.join(_REPO_ROOT, "submodules", "fisheye_gs_rasterizer")
+if os.path.isdir(_LOCAL_RASTERIZER_ROOT) and _LOCAL_RASTERIZER_ROOT not in sys.path:
+    sys.path.insert(0, _LOCAL_RASTERIZER_ROOT)
+
 from diff_gaussian_rasterization import GaussianRasterizationSettings, GaussianRasterizer
 from scene.gaussian_model import GaussianModel
 from utils.sh_utils import eval_sh
+
+if "cx" not in GaussianRasterizationSettings._fields or "cy" not in GaussianRasterizationSettings._fields:
+    raise RuntimeError(
+        "Loaded diff_gaussian_rasterization without cx/cy support. "
+        "Please ensure /data/mia/Fisheye-GS/submodules/fisheye_gs_rasterizer is imported first."
+    )
 
 def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, scaling_modifier = 1.0, override_color = None, is_fisheye = True):
     """
@@ -37,6 +52,8 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
         image_height=int(viewpoint_camera.image_height),
         # image_width=int(viewpoint_camera.image_height) * 2,
         image_width=int(viewpoint_camera.image_width),
+        cx=float(getattr(viewpoint_camera, "cx", viewpoint_camera.image_width / 2.0)),
+        cy=float(getattr(viewpoint_camera, "cy", viewpoint_camera.image_height / 2.0)),
         tanfovx=tanfovx,
         tanfovy=tanfovy,
         bg=bg_color,
@@ -95,9 +112,8 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
 
 
     #print(shs.shape)
-    # Rasterize visible Gaussians to image, obtain their radii (on screen). 
-    # rendered_image, radii, depth, out_means2D, out_cov2D, binningBuffer = rasterizer(
-    rendered_image, radii = rasterizer(
+    # Rasterize visible Gaussians to image, obtain their radii (on screen).
+    render_out = rasterizer(
         means3D = means3D,
         means2D = means2D,
         # features_dc = features_dc,
@@ -108,6 +124,11 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
         scales = scales,
         rotations = rotations,
         cov3D_precomp = cov3D_precomp)
+    if isinstance(render_out, (tuple, list)) and len(render_out) >= 3:
+        rendered_image, radii, depth = render_out[:3]
+    else:
+        rendered_image, radii = render_out
+        depth = None
     # Those Gaussians that were frustum culled or had a radius of 0 were not visible.
     # They will be excluded from value updates used in the splitting criteria.
     # return {"render": rendered_image,
@@ -118,7 +139,8 @@ def render(viewpoint_camera, pc : GaussianModel, pipe, bg_color : torch.Tensor, 
     return {"render": rendered_image,
             "viewspace_points": screenspace_points,
             "visibility_filter" : radii > 0,
-            "radii": radii}
+            "radii": radii,
+            "depth": depth}
             # "out_means2D": out_means2D,
             # "out_cov2D": out_cov2D,
             # "binningBuffer": binningBuffer}

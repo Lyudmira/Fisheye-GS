@@ -31,8 +31,14 @@ def check_mvl(args):
 def check_scannetpp(args):
     return os.path.exists(os.path.join(args.source_path, 'resized_images'))
 
+def check_meta(args):
+    meta_json = getattr(args, "meta_json", "") or os.path.join(args.source_path, "meta.json")
+    return os.path.exists(meta_json)
+
 def dataset_selector(args):
     dataset = args.dataset
+    if check_meta(args) and (dataset == "AUTO" or dataset == "META"):
+        return "Meta"
     if check_scannetpp(args) and (dataset == "AUTO" or dataset == "SCANNETPP"):
         return "Scannetpp"
     if check_colmap(args) and (dataset == "AUTO" or dataset == "COLMAP"):
